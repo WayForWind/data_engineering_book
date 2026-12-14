@@ -4,7 +4,7 @@
 
 ## 摘要
 
-语音助手即使答对了问题，也可能用错语气或说话风格。本章以 VoiceStyleControl 为例，分别讨论语音到语音（S2S）和文本转语音（TTS）任务中的内容与风格控制，说明如何关联文本、音频和控制标签，如何分别评估回答内容与声音表现，以及如何追溯参考语音的来源和授权范围。
+语音助手即使答对了问题，也可能用错语气。本章以 VoiceStyleControl 为例，分别讨论语音到语音（Speech-to-Speech，S2S）和文本转语音（Text-to-Speech，TTS）任务中的内容与风格控制，说明如何关联文本、音频和控制标签，分别评估回答内容与声音表现，并追溯参考语音的来源和授权范围。
 
 ## 关键词
 
@@ -12,21 +12,21 @@
 
 ## 本章内容
 
-本章围绕以下内容展开：
-
-- 解释语音交互数据为何必须在语义层之外显式记录声音条件、情绪与离散语音 token，而不能沿用纯文本对话的监督目标。
-- 区分语义通道、风格通道与声学监督通道各自承担的字段责任，并理解输入侧用户状态与输出侧助手目标的分离原则。
-- 分析 S2SEmoControl 与 TTSSpeakerControl 两个子集在规模、字段结构与训练价值上的互补关系。
-- 设计覆盖文本一致、音频可用、声音条件一致、情绪可感知与授权可追溯的多维样本验收规则。
-- 识别语音身份、授权许可、情绪滥用、防伪溯源与隐私保护等风险，并在数据流程中加以治理。
+- 语音交互样本中的声学条件、情绪标签和离散语音标记。
+- 语义、风格和声学监督字段的分工，以及用户输入与助手目标声音的区别。
+- S2SEmoControl 与 TTSSpeakerControl 在规模、字段结构和训练用途上的差异。
+- 文本一致性、音频可用性、声音条件、情绪表现和授权记录的验收方法。
+- 语音身份、授权范围、情绪滥用、隐私保护和防伪溯源方面的风险。
 
 ## 42.1 VoiceStyleControl：语义响应与声音风格控制
 
-## 42.2 为什么语音对话需要显式风格控制
+VoiceStyleControl 将回答内容与声音要求分别记录。对语音到语音任务，用户说话时的情绪属于输入信息，助手应采用的语气属于输出要求。对文本转语音任务，待朗读的文字与描述声音风格的指令也要分开保存。这样，复核人员可以分别判断内容是否准确、语气是否符合要求。
+
+## 42.2 语音对话中的显式风格控制
 
 普通文本对话样本通常由角色、上下文、用户请求和助手回答构成。只要角色边界、文本长度、安全标签和训练 mask 清楚，模型就能在文本 token 上学习输入输出映射。语音样本则多出一层文本无法替代的声学状态：采样率、时长、静音、响度、噪声、说话人身份、韵律、情绪和离散语音 token 都会影响训练结果。仅有回答文本只能说明“说了什么”，不能说明“应该怎么说”。
 
-因此，可控语音交互数据和普通 ASR/TTS 语料的差异，首先不是字段数量更多，而是问题定义变了。ASR 关心“这段声音对应哪段文字”，普通 TTS 关心“这段文字能否被自然读出来”；可控语音交互还要关心“这段回答应当以什么声音、什么情绪、什么强度进入对话”。如果这些条件不被显式表达，模型只能把声音差异当成训练音频里的随机变化，很难在推理时稳定响应“用某种情绪说”“用某类声音说”这样的控制条件。
+自动语音识别（Automatic Speech Recognition，ASR）主要判断语音对应的文字，普通 TTS 主要关注能否自然地读出给定文本。可控语音交互还要规定说话人的声音特征、情绪及其强度。把这些条件单独记录下来，才能检验同一段文字在不同风格指令下的生成效果。
 
 第一，语音对话需要把“内容”和“表达”分开。用户说了什么、助手应该回答什么，是语义层；这句话由什么声音说出、语速快慢、能量高低、停顿如何、情绪是否明显，是表达层。文本对话数据通常只要组织好语义层，语音生成数据却必须让表达层也成为训练监督的一部分。否则，同一句回答在中性、开心、害怕或愤怒状态下的差别就会被数据管线抹平。
 
@@ -77,7 +77,7 @@ VoiceStyleControl 共包含 154,906 条样本。其中，S2SEmoControl 包含 20
 
 S2SEmoControl 的记录表达了从用户侧 `(query_audio, query_text, query_gender, query_mood)` 到助手侧 `(answer_text, answer_audio, answer_gender, answer_mood)` 的映射。中文对话内容、声音条件、情绪标签、音频文件和 speech token 被绑定在同一条记录中，因此它不是“文本问答 + 附件音频”的松散组合，而是一条完整的语音交互训练样本。
 
-代码清单42-1给出了 JSON 数据示例。
+代码清单42-1以 S2SEmoControl 的一条对话为例，分别记录用户语音和助手回答的内容及风格。
 
 ```json
 {
@@ -104,13 +104,13 @@ S2SEmoControl 的记录表达了从用户侧 `(query_audio, query_text, query_ge
 }
 ```
 
-*代码清单42-1：JSON 数据示例*
+*代码清单42-1：S2SEmoControl 语音对话样本*
 
 这条样本中，用户说“给我讲个小故事呗。”，助手回答“好的，让我给您编一个小故事。从前有一个非常勤奋的小夜莺...”。`query_gender` 为 `female`，`answer_gender` 为 `male`；`query_mood` 和 `answer_mood` 都是 `neutral`。训练时，`query_audio_path` 和 `query_token_25hz` 可以作为语音理解输入，`query` 提供转写后的语义锚点；`answer` 是语义目标，`answer_token_25hz` 和 `answer_audio_path` 是语音生成监督；`answer_gender` 与 `answer_mood` 规定输出声音的风格条件。
 
 TTSSpeakerControl 则把控制能力集中到 text-to-speech 形态。输入文本被拆成两部分：`text` 描述声音应该如何表达，`answer` 才是要读出的内容。例如 `text` 为“女，有点害怕，手心冒汗，声音发抖”，`answer` 为“你快跑，这里不安全”。这样的记录表明，TTS 子集不是给句子随机贴 mood，而是在构造 style-content pair：自然语言风格描述、结构化标签和待合成内容要相互支持。
 
-代码清单42-2给出了 JSON 数据示例。
+代码清单42-2展示了 TTSSpeakerControl 如何将待朗读文本与声音要求分开保存。
 
 ```json
 {
@@ -132,7 +132,7 @@ TTSSpeakerControl 则把控制能力集中到 text-to-speech 形态。输入文�
 }
 ```
 
-*代码清单42-2：JSON 数据示例*
+*代码清单42-2：TTSSpeakerControl 风格控制样本*
 
 综合 S2S 与 TTS 两类样本，VoiceStyleControl 的字段可以分成六层：任务标识、文本内容、声音条件、情绪条件、语音监督、基础音频配置。S2S 样本同时包含用户侧和助手侧，因此字段会区分查询侧与回答侧；TTS 样本只生成回答侧语音，因此字段更集中。`language` 固定语种，`sample_rate` 固定音频采样配置；这些基础字段是训练加载和评测复现的底层契约，不能只靠路径名或文件夹约定隐式推断。
 
@@ -155,7 +155,7 @@ TTSSpeakerControl 则把控制能力集中到 text-to-speech 形态。输入文�
 
 联合 JSON Schema 按任务类型约束必填字段；生产级 manifest 还应增加枚举约束、路径存在性校验、文件哈希、授权 ID、tokenizer 名称、tokenizer 版本和 token 帧率声明。
 
-代码清单42-3给出了 JSON Schema 示例。
+代码清单42-3把字段类型、必填项和取值范围写成 JSON Schema，供样本入库前校验。
 
 ```json
 {
@@ -274,7 +274,7 @@ TTSSpeakerControl 则把控制能力集中到 text-to-speech 形态。输入文�
 }
 ```
 
-*代码清单42-3：JSON Schema 示例*
+*代码清单42-3：VoiceStyleControl 样本的 JSON Schema*
 
 联合 schema 将训练入口拆成三部分：语义输入是 `query`、`text` 或 `answer` 文本 token，风格输入是 `query_gender`、`answer_gender`、`query_mood`、`answer_mood` 与参考声音 ID，声学目标是回答侧 speech token 或音频。`answer_gender`、`answer_mood` 不能只留在离线 metadata 中，它们必须在 dataloader 中被映射为控制条件或条件文本，否则模型不会真正获得可控生成能力。
 
@@ -306,7 +306,7 @@ VoiceStyleControl 的构建可以分为七步：文本对话或风格内容生�
 
 以下以 S2SEmoControl 为例，展示 schema 字段如何进入合成过程：`query_id` 与 `answer_id` 选择两侧参考语音；当 `answer_mood` 不是 `neutral` 时，情绪指令会拼入 query 侧合成文本，使输入语音携带输出风格控制意图。
 
-代码清单42-4给出了 Python 实现片段。
+代码清单42-4根据对话记录中的语种、内容和风格信息准备语音合成输入。
 
 ```python
 def build_synthesis_inputs(record):
@@ -342,7 +342,7 @@ a_tokens, a_speech = backend.compute_zeroshot_speech_token(
 )
 ```
 
-*代码清单42-4：Python 实现片段*
+*代码清单42-4：从对话记录构造语音合成输入*
 
 这个示例体现了 S2S 侧的关键分支：`answer_mood` 决定是否注入情绪指令，`q_tokens`、`a_tokens` 与对应波形则与 manifest 中的 `query_token_25hz`、`answer_token_25hz` 字段对接。
 
@@ -350,7 +350,7 @@ a_tokens, a_speech = backend.compute_zeroshot_speech_token(
 
 TTSSpeakerControl 采用另一条合成路径：`answer` 是要说出的内容，`text` 或 `prompt` 是风格描述。从数据工程角度看，关键不是展开 CosyVoice 内部 flow 与 vocoder 的全部参数，而是把一条稳定的数据流固定下来：先从记录中抽取内容和风格指令，再调用合成函数得到回答侧 token 与音频，最后把监督地址写回同一条 manifest 记录。
 
-代码清单42-5给出了 Python 实现片段。
+代码清单42-5展示了如何提取朗读文本和风格指令、保存合成音频并回写文件路径。
 
 ```python
 for sample_idx, record in id2meta:
@@ -374,7 +374,7 @@ for sample_idx, record in id2meta:
     write_jsonl_record(jsonlf, record)
 ```
 
-*代码清单42-5：Python 实现片段*
+*代码清单42-5：可控语音合成与样本记录写入*
 
 这个示例对应的是“自然语言风格描述如何变成可训练语音监督”的核心链路：`instruction_text` 进入合成函数，`speech_token` 成为后续训练可以直接建模的离散目标，`speech_audio` 用于听感质检、反向 ASR 和人工抽检。token offset、audio offset 和 wav 路径被写回同一条记录后，样本才真正具备可追溯性。
 

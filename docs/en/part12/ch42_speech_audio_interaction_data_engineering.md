@@ -12,7 +12,9 @@ speech data engineering; audio interaction; VoiceStyleControl; style control; S2
 
 ## 42.1 VoiceStyleControl: Semantic Responses and Voice-Style Control
 
-### 42.1.1 Learning Objectives
+VoiceStyleControl stores response content separately from voice instructions. In speech-to-speech interaction, the user’s emotion is an input observation, while the assistant’s tone is an output requirement. In text-to-speech synthesis, the text to read and the requested delivery style can likewise be checked independently.
+
+### 42.1.1 Scope of the Chapter
 
 Upon completing this chapter, readers should be able to:
 

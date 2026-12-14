@@ -12,7 +12,7 @@
 
 ## 工程目标与交付物
 
-项目验收要求能够根据 `shot_id` 找到原视频中的对应片段，核对运动与画质评分，检查描述是否符合动作顺序，并根据许可状态决定样本能否进入训练候选集。
+本项目以镜头为单位组织视频片段、运动与画质评分、文字描述和授权记录。验收时，先通过 `shot_id` 定位原视频片段，再核对评分和动作顺序，最后依据许可状态决定该片段能否进入训练候选集。
 
 ## 1. 背景与目标
 
@@ -34,13 +34,13 @@
 
 核心数据流可概括为：
 
-代码清单 P14-1 给出了流程示例。
+代码清单 P14-1 串联视频切分、质量筛选、描述生成和镜头标注等步骤。
 
 ```text
 视频源 -> 片段切分 -> 帧/字幕/运动特征 -> caption 与质量评分 -> 过滤去重 -> T2V 训练样本
 ```
 
-*代码清单 P14-1：流程示例*
+*代码清单 P14-1：视频片段处理与训练样本生成流程*
 
 样本 schema 至少应保留 `id`、`source`、`content_or_payload`、`metadata`、`quality_signals`、`split_or_stage` 与 `audit_trace` 等字段；具体字段由本项目的数据类型、下游任务和验收方式进一步细化。
 
@@ -100,7 +100,7 @@
 | 镜头语言标注 | `shot_language_tagger.py` | `stage5_captions.jsonl`、`stage2_scenes.jsonl` | `stage6_shot_language.jsonl` | `vlm_tags`、`camera_motion`、`status` |
 | 总清单构建 | `utils.build_manifest` | 各阶段 JSONL | final manifest | 来源、片段、过滤、caption、镜头标签和审计信息 |
 
-表 P14-1 的一个重要含义是：本项目不是把中间结果临时存在内存里，而是把每个阶段都保存成 JSONL 或目录资产。这样做会多占用一些磁盘空间，但换来三个工程收益。第一，失败后可以从已完成阶段继续运行；第二，抽检时可以回到具体 `shot_id`、源视频和帧图；第三，后续安全过滤、去重、重采样和 WebDataset 打包可以在不重新跑 VLM 的情况下独立迭代。
+表 P14-1 列出了各阶段保存的 JSONL 文件和目录。保留中间结果会增加磁盘占用，但任务中断后可以从已完成的阶段继续运行。抽检时也可通过 `shot_id` 回查源视频和采样帧。后续调整安全过滤、去重、重采样和 WebDataset 打包流程时，可以复用已有的视觉语言模型输出。
 
 ---
 
@@ -110,7 +110,7 @@
 
 视频加载阶段先建立一份可靠的源数据清单，暂不进入训练或过滤环节。Pexels (Pexels 2014) 视频文件通常已经下载到本地目录，同时配有 `pexels_manifest.jsonl`。manifest 中保存视频 ID、页面链接、作者信息和本地保存路径；如果 manifest 缺失，也可以从 `pexels_*.mp4` 文件名中恢复最小记录。为了避免依赖下载阶段的旧元数据，脚本会对每个 mp4 重新执行 `ffprobe`，补齐 duration、fps、width、height、nb_frames 和 file_size。由此生成的 `source_videos.jsonl` 可以作为后续流水线的稳定入口。
 
-代码清单 P14-2 给出了流程示例。
+代码清单 P14-2 读取源视频清单，为后续切分提供输入。
 
 ```python
 from pathlib import Path
@@ -131,7 +131,7 @@ def load_source_videos(src_dir: Path) -> list[dict]:
     return records
 ```
 
-*代码清单 P14-2：流程示例*
+*代码清单 P14-2：源视频清单的读取*
 
 这里需要注意两点。第一，所有源视频都被整理成结构一致的 JSONL 行，后续阶段不再直接扫描 mp4 目录，而是读取这份 manifest。第二，加载过程支持断点续跑：已经写入的 `video_id` 不重复处理，新视频只追加到文件末尾。在 1000+ 视频规模下，这种方式比一次性全量重跑更稳，也便于中途清除损坏视频。
 
@@ -141,7 +141,7 @@ def load_source_videos(src_dir: Path) -> list[dict]:
 
 T2V 训练样本通常按镜头组织，不直接沿用原始视频边界。一个 Pexels 视频可能只有一个长镜头，也可能包含多个剪辑点。若不做切分，caption 很容易把多个场景揉在一起，训练时文本和画面之间会出现错配。这里使用 PySceneDetect 的 ContentDetector 做镜头检测（PySceneDetect Contributors 2026），并在检测不到边界时把整段视频作为一个 shot。切分阶段还要过滤过短片段，例如小于 1 秒的镜头通常不保留。
 
-代码清单 P14-3 给出了 Python 实现片段。
+代码清单 P14-3 检测场景变化，并按最短时长筛选片段。
 
 ```python
 from scenedetect import open_video, SceneManager, ContentDetector
@@ -163,7 +163,7 @@ def split_one_video(record: dict, out_root: Path, min_shot_len: float = 1.0):
     return [build_shot_record(record, idx, scene, path) for idx, (scene, path) in enumerate(zip(kept, sorted(shot_dir.glob("*.mp4"))))]
 ```
 
-*代码清单 P14-3：Python 实现片段*
+*代码清单 P14-3：镜头检测与短片段过滤*
 
 实际运行时，1000 条视频如果平均切出 8 到 15 个镜头，就能得到约 10000 个片段。这个数量只是实验规模上的参考，并不是固定要求。需要注意的是，PySceneDetect 的阈值会明显影响片段数量：阈值低，切分更细；阈值高，切分更保守。建议先抽样观察切分结果，再固定阈值，避免产生大量语义不完整的碎片。
 
@@ -175,7 +175,7 @@ def split_one_video(record: dict, out_root: Path, min_shot_len: float = 1.0):
 
 这里不做复杂动作识别，只计算连续帧之间的平均光流幅值。脚本将视频缩放到 480×270 的代理分辨率，按 stride 抽取帧对，并限制最大帧对数量，避免长视频计算过慢。最终输出 `motion_strength`、`n_pairs` 和 `pass_motion`。
 
-代码清单 P14-4 给出了流程示例。
+代码清单 P14-4 根据片段的运动信息判断是否保留该片段。
 
 ```python
 def motion_filter_one(shot: dict, threshold: float = 0.5) -> dict:
@@ -198,7 +198,7 @@ def motion_filter_one(shot: dict, threshold: float = 0.5) -> dict:
         return failed_motion_record(shot["shot_id"], str(exc))
 ```
 
-*代码清单 P14-4：流程示例*
+*代码清单 P14-4：单个片段的运动筛选*
 
 运动阈值不宜只凭经验一次确定。可以先统计所有片段的 `motion_strength` 分布，再抽查低分、中分和高分样本。对于普通公开视频，阈值可以从 0.5 附近开始试验；若数据中包含大量慢镜头、自然风光或微动作，需要降低阈值，避免误删有效样本。这个阶段的输出不一定马上删除失败片段，也可以保留 `pass_motion=False` 的记录，后续按训练阶段决定是否使用。
 
@@ -210,7 +210,7 @@ def motion_filter_one(shot: dict, threshold: float = 0.5) -> dict:
 
 本项目使用 CLIP ViT-L/14 提取图像特征，再接入 LAION-Aesthetic MLP 计算审美分。每个 shot 均匀采样 4 帧，分别打分后取平均值。相比只取首帧或中间帧，多帧平均更稳定，因为视频片段内部可能存在短暂模糊、主体遮挡或曝光变化。
 
-代码清单 P14-5 给出了流程示例。
+代码清单 P14-5 定义美学评分所用的多层感知机，展示各层的输入和输出维度。
 
 ```python
 import torch
@@ -234,7 +234,7 @@ def score_shot_aesthetic(segment_path, clip_model, clip_processor, aesthetic_mlp
     return {"aesthetic_score": avg, "pass_aesthetic": avg >= 5.0, "status": "ok"}
 ```
 
-*代码清单 P14-5：流程示例*
+*代码清单 P14-5：美学评分网络的结构*
 
 工程实现中还需要处理多 GPU 分片和显存退化。在本项目中脚本采用确定性分片：先按 `shot_id` 排序，再根据样本序号对 `num_shards` 取模，每个 GPU 只处理自己的 shard。这种分片方式可以避免重复计算，也便于失败后从指定 shard 继续恢复。审美阈值也不应只作为删除条件使用。可以先把分数写入 manifest，再在训练阶段按分数设置采样权重或数据分桶。
 
@@ -246,7 +246,7 @@ def score_shot_aesthetic(segment_path, clip_model, clip_processor, aesthetic_mlp
 
 实现上，脚本先从 shot 中按时间顺序采样 8 帧，并保存到 `frames/pexels_<video_id>/shot_<idx>/`。保存帧便于在 caption 阶段复查输入，也能让 Step 6 的镜头语言标注复用同一组帧，避免重复解码视频。
 
-代码清单 P14-6 给出了 Python 实现片段。
+代码清单 P14-6 用提示词规定描述内容，并根据采样帧生成片段描述。
 
 ```python
 CAPTION_PROMPT = """
@@ -267,7 +267,7 @@ def generate_video_caption(frame_paths, model, processor, frames_n=8):
     return {"caption_en": caption, "n_words": len(caption.split()), "caption_short": len(caption.split()) < 50}
 ```
 
-*代码清单 P14-6：Python 实现片段*
+*代码清单 P14-6：多帧视频描述的提示词与生成过程*
 
 若第一次 caption 过短，可以提高 temperature 重试两次，但不建议无限重试。过度重试可能让 caption 变长，但不一定提高准确性。对于训练数据，可以保留 `caption_short` 标记，在后处理阶段统一处理，避免模型为了凑长度补写画面中不存在的细节。InternVL3 的接入方式与 Qwen2.5-VL 类似，只需要替换模型加载和输入组织接口；数据层面的流程仍保持为“按时间顺序采样多帧 → 生成单段视频描述”。
 
@@ -277,7 +277,7 @@ def generate_video_caption(frame_paths, model, processor, frames_n=8):
 
 多帧 caption 侧重描述视频内容，镜头语言标注则补充拍摄方式。这一步使用两条并行路径：第一条路径由 VLM 按受控词表输出结构化标签，包括景别、机位、构图、光照、色彩和风格；第二条路径由光流估计相机运动，输出 static、pan、tilt、zoom、jitter 或 complex 等类别。两部分合并后，样本就同时具备语义 caption 和拍摄语言标签。
 
-代码清单 P14-7 给出了流程示例。
+代码清单 P14-7 列出景别、构图和光照等标签的候选值，并记录相机运动信息。
 
 ```python
 VOCAB = {
@@ -300,13 +300,13 @@ def tag_shot_language(shot_id: str, segment_path: str, frame_paths: list[str]) -
     }
 ```
 
-*代码清单 P14-7：流程示例*
+*代码清单 P14-7：镜头属性与相机运动标注*
 
 这里建议使用受控词表，避免让模型自由生成标签。自由文本标签看起来更丰富，但很难用于检索、分桶和训练采样；受控标签的表达范围有限，却能把同类样本归到同一字段下。例如，`close_up`、`medium`、`wide` 可以直接用于景别分层；`golden_hour`、`backlit`、`low_key` 可以用于光照分布统计；`pan_left`、`zoom_in`、`jitter` 可以用于相机运动控制样本构建。在 T2V 训练中，这类结构化字段比一段漂亮但不可控的描述更容易进入工程流程。
 
 完成 Step 6 后，最终样本可以组织为如下形式：
 
-代码清单 P14-8 给出了 Python 实现片段。
+代码清单 P14-8 将片段信息、文字描述与镜头属性组织为一条样本。
 
 ```python
 final_sample = {
@@ -325,7 +325,7 @@ final_sample = {
 }
 ```
 
-*代码清单 P14-8：Python 实现片段*
+*代码清单 P14-8：视频训练样本的字段结构*
 
 这个结构已经具备可训练数据的基本形态。后续可以继续加入 NSFW 过滤、OCR/水印过滤、去重、类别重采样和 WebDataset 打包。在这条流水线中，需要把握的是样本组织方式：视频样本会在每个阶段逐步积累可学习的监督信号，最后再被组织成训练数据。镜头切分提供时间边界，运动过滤提供动态质量，美学过滤提供视觉质量，多帧 caption 提供语义监督，镜头语言标注提供拍摄控制信息。这些字段配合使用后，T2V 模型更容易建立稳定的“文本—动作—镜头”对应关系。
 
@@ -333,7 +333,7 @@ final_sample = {
 
 配套脚本位于 `code/zh/project_14_video_generation_data/`。`run_pipeline.sh` 依次调用六个阶段的脚本。运行前，将 `ROOT` 指向脚本目录，按本地环境设置 `OUT`、`SRC`、`N_GPU`、`MAX_SAMPLES`、`CLIP_PATH`、`MLP_PATH` 和 `QWEN_PATH`，并保存本次配置。
 
-代码清单 P14-9 展示了运行入口的核心形式。该命令不是唯一部署方式，但说明了本项目的最小工程边界：输入目录、输出目录、GPU 数量、样本上限和模型路径都必须显式给出。
+代码清单 P14-9 在运行时指定输入与输出目录、GPU 数量、样本上限和模型路径。
 
 ```bash
 ROOT=/data0/book_code \
@@ -347,9 +347,9 @@ QWEN_PATH=/data0/qwen-vl \
 bash run_pipeline.sh
 ```
 
-*代码清单 P14-9：命令行运行示例*
+*代码清单 P14-9：指定输入、输出与模型路径的运行命令*
 
-这段命令的作用是固定运行上下文，而不是展示所有参数。真正的生产运行还需要记录 CUDA、PyTorch、Transformers、PySceneDetect、ffmpeg、CLIP 权重、Qwen2.5-VL 权重和 LAION-Aesthetic MLP 权重版本。
+为便于复现，还应记录 CUDA、PyTorch、Transformers、PySceneDetect 和 FFmpeg 的版本，以及 CLIP、Qwen2.5-VL 和 LAION-Aesthetic MLP 所用权重的版本。
 
 脚本中有三类工程控制值得单独说明。第一是**断点恢复**。各阶段通过 `repair_tail` 修复可能损坏的 JSONL 尾部，通过 `scan_done_ids` 扫描已经完成的 `video_id` 或 `shot_id`，通过 `SafeJsonlWriter` 追加新结果。这种设计允许脚本在中途失败后继续运行，而不必删除已经处理完成的片段。
 
@@ -397,11 +397,11 @@ P14 的常见问题可以按阶段定位。若 `source_videos.jsonl` 数量异�
 
 GPU 阶段的故障通常分为三类。第一类是权重路径错误，如 `CLIP_PATH`、`MLP_PATH` 或 `QWEN_PATH` 不存在。第二类是显存不足，此时应观察日志中 `DegradePolicy` 是否已经降级到较小 batch、较低分辨率或较少帧数。第三类是单样本异常，例如某个视频无法抽帧、帧文件损坏或 VLM 返回非预期格式。对于第三类问题，不应让整个 shard 失败，应将该样本标记为 `status="error"` 并进入后续复盘。
 
-最终 manifest 构建失败时，通常不是模型问题，而是阶段间主键不一致。所有阶段都应以 `shot_id` 为连接键。若某个阶段使用了不同命名规则，后续 join 会产生缺失字段。排查时应从 `stage2_scenes.jsonl` 开始，逐个阶段检查 `shot_id` 数量、重复数量和缺失数量。
+构建最终样本清单（manifest）失败时，可先检查各阶段是否使用相同的 `shot_id` 命名规则。若连接键不一致，合并后就可能出现空字段。排查时可从 `stage2_scenes.jsonl` 开始，逐阶段统计标识总数、重复数和缺失数。
 
 ## 7. Final Manifest 与训练接入
 
-前六个阶段完成后，项目还需要把分散的来源、片段、过滤、caption 和镜头语言字段合并成训练侧能够读取的 manifest。这个步骤在代码中由 `utils.build_manifest` 承担。它的职责不是再生成新内容，而是把多阶段证据整理为稳定样本契约。对于 T2V 训练来说，最终 manifest 至少应回答五个问题：视频片段在哪里，文本监督是什么，质量信号是否通过，镜头语言标签是什么，以及样本能否回溯到来源。
+前六个阶段完成后，`utils.build_manifest` 将来源、片段、筛选结果、文字描述和镜头标注合并为训练程序可读取的样本清单。对于文生视频训练，每条记录都应能定位片段，给出配套文本、质量检查结果和镜头标签，并可追溯至源视频。
 
 表 P14-4 给出 final manifest 的推荐字段结构。
 
@@ -547,9 +547,9 @@ P14 生成的是高质量 video shots 和结构化视频元数据，P13 生成�
 
 ## 本章小结
 
-一条视频训练样本应能回答三个问题。片段来自哪里？描述中的动作是否按画面中的顺序发生？镜头标签是否准确区分了主体运动和相机运动？对应的核验依据分别是来源清单、带时间戳的片段和多帧复核记录。
+验收视频样本时，先查阅来源清单，确认片段的出处和使用权限。随后按时间戳回看画面，核对描述中的动作顺序，并结合多帧记录判断镜头标签是否准确区分了主体运动与相机运动。
 
-调整切分参数后，应重新核对受影响片段的起止时间、文字描述和镜头标签，避免将旧标签沿用到新片段中。
+若切分参数发生变化，片段的起止时间也可能随之改变。应重新核对受影响片段的时间范围、文字描述和镜头标签，再更新训练数据。
 
 ## 参考文献
 

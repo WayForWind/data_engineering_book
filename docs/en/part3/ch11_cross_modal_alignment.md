@@ -40,7 +40,7 @@ These vectors not only differ in dimension; their mathematical manifolds do not 
 
 ### 11.1.3 Why Separately Cleaning Image-Text and Audio-Video Data Is Not Enough
 
-In front-end preprocessing, such as the image cleaning discussed in Chapter 8, we remove blurry images or delete videos without audio. But basic cleaning alone misses the true cross-modal correspondence.
+Image cleaning can flag a blurry photograph but cannot establish whether a caption refers to the right object. Likewise, a silent clip can support visual description, while audio–video synchronization requires an audio track.
 
 **Independent cleaning does not create correspondence.** Even with one million high-definition cat images and one million high-quality cat descriptions, the model still does not know which specific text should be rigidly linked to which specific image unless a **hard link** is established. It does not know which image region corresponds to the token "orange fur."
 
@@ -60,7 +60,7 @@ Cross-modal alignment in multimodal model training is not limited to image-text 
 
 1. **Image-text alignment**: the most basic alignment. Visual features must map precisely to textual semantics such as nouns, entities, colors, spatial relations, and actions.
 2. **Audio-text alignment**: ASR and captioning bind voiceprint features to text. This includes not only "what is said," but also "who says it" and "with what emotion."
-3. **Video-audio alignment**: absolute synchronization between actions and environmental sounds, such as the instant a hammer hits a nail and the metallic impact sound. This is central to eliminating auditory hallucination.
+3. **Video–audio alignment** compares the timing of a visible event with its sound, such as a hammer strike and the resulting impact sound. The acceptable time offset depends on the task.
 4. **Video-audio-text tri-modal alignment**: the most complex alignment type. It requires audio-video synchronization and text that accurately describes the key event in that time slice.
 
 ### 11.2.2 Industrial Three-Level Pyramid: Object, Segment, and Document

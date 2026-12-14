@@ -116,23 +116,19 @@ From a data systems perspective, the differences among these three signal types 
 
 Furthermore, these three types correspond to three distinct problem orientations. Pairwise preference is more appropriate for answering "which of these two outputs should be retained"; scalar reward is more appropriate for answering "roughly what quality level does this output represent overall"; process reward is more appropriate for answering "through what path was this output obtained, and is the path itself worth encouraging." If a team has not even differentiated these problem orientations, a common failure mode arises: trying to solve complex long-chain behavior problems while collecting only overall satisfaction labels, resulting in a fundamental mismatch between training objectives and task structure.
 
-The following snippet focuses on Minimal Data Formats for Three Types of Preference/Reward Signals (JSONL).
+JSON Lines (JSONL) stores each example as a single JSON object on its own line.
 
-The same task input `x` can record supervisory signals using different "feedback interfaces." The three minimal viable structures below facilitate implementation in data pipelines and annotation platforms.
+The three examples use different tasks to illustrate pairwise preferences, scalar rewards and step-level feedback.
 
-Listing 13-1 provides a JSON data example.
+Listing 13-1 identifies the supervision signal in the `type` field.
 
-```json
+```jsonl
 {"type":"pairwise","prompt":"User: Explain what DPO is in three sentences.","winner":"(A more concise answer that covers the key points)","loser":"(A more verbose answer that drifts off topic)","meta":{"task":"explain","dims":["helpful","concise"],"source":"human"}}
 {"type":"scalar","prompt":"User: Please summarize the following policy document...","response":"(candidate response)","score":4,"meta":{"task":"summary","rubric":"v1","rater":"r_1027"}}
-{"type":"process","prompt":"User: Break this problem into three steps and complete the retrieval.","steps":[
-  {"state":"Formulate retrieval query","output":"(step1 text)","reward":1},
-  {"state":"Select tool and parameters","output":"(step2 tool parameters)","reward":0},
-  {"state":"Integrate evidence and respond","output":"(step3 final answer)","reward":1}
-],"meta":{"task":"rag_agent","unit":"step"}}
+{"type":"process","prompt":"User: Break this problem into three steps and complete the retrieval.","steps":[{"state":"Formulate retrieval query","output":"(step1 text)","reward":1},{"state":"Select tool and parameters","output":"(step2 tool parameters)","reward":0},{"state":"Integrate evidence and respond","output":"(step3 final answer)","reward":1}],"meta":{"task":"rag_agent","unit":"step"}}
 ```
 
-*Listing 13-1: JSON data example*
+*Listing 13-1. JSONL records for pairwise preferences, scalar rewards and process rewards*
 
 ### Which Tasks Are Suited to Each of the Three Reward Signal Types
 

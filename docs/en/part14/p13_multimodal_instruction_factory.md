@@ -627,17 +627,17 @@ The industrial synthesis factory has the following cost profile:
 
 ## 19. Extensions
 
-Compared with earlier LLaVA-style data pipelines that relied heavily on manual work or expensive GPT-4V distillation, the Qwen-VL plus LLM-as-Judge self-distillation pipeline substantially lowers fine-tuning cost.
+Generating candidates with Qwen-VL and screening them with LLM-as-Judge (Zheng et al. 2023) can reduce manual drafting. Compare costs per accepted sample, including inference, human checks and licensing review.
 
-Video clips can be inserted into the same pipeline by changing the packer: sampled frames can be represented as multiple `<image>` tags or one `<video>` field, enabling data synthesis for T2V or Video-QA models.
+For video QA, preserve frame order and use multiple `<image>` tags or a `<video>` field as required by the model. Text-to-video training requires a description paired with the target clip. Verify the actions and their sequence against the footage.
 
 ### 19.1 Data Compliance and Open-source Licensing
 
 When building and publishing instruction datasets, observe these constraints:
 
-- **LAION seed images**: Original image links may be governed by CC-BY or other public licenses and should be used for research under the corresponding terms.
-- **Qwen2.5-VL**: Model use and redistribution of generated content are governed by the model's open-source or commercial license.
-- **Generated artifacts**: A dataset such as `dataforge-mm-instruction-50k` can be released under CC-BY-SA when the upstream licenses allow it.
+- **LAION seed images**. The [LAION-5B release notes](https://laion.ai/blog/laion-5b/) specify CC BY 4.0 for the metadata files. Check the rights to each linked image separately.
+- **Qwen2.5-VL**. Check the license of the specific model version for permitted uses and terms governing redistribution of generated content.
+- **Generated datasets**. Consider CC BY-SA for a dataset such as `dataforge-mm-instruction-50k` only if upstream permissions allow redistribution and all applicable terms are compatible.
 
 ## Chapter Summary
 

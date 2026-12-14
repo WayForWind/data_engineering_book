@@ -502,7 +502,7 @@ This is because once a bounding box deviates, the text may still read smoothly, 
 
 ### 11.1 Why Input Coordinates and Training Coordinates Are Inconsistent
 
-The original COCO annotations use absolute pixel coordinates `[x, y, w, h]`. Many LLaVA-style or downstream alignment implementations prefer the normalized `[ymin, xmin, ymax, xmax]` representation with coordinates mapped to the `[0, 1000]` range.
+COCO represents boxes in pixels as `[x, y, w, h]`. This project uses `[ymin, xmin, ymax, xmax]` scaled to `[0, 1000]`. Check the order and range expected by each target model.
 
 This means the project must perform two layers of conversion:
 
@@ -511,9 +511,9 @@ This means the project must perform two layers of conversion:
 
 ### 11.2 Why Clamping Is Also Necessary
 
-Even when the theoretical formula is correct, floating-point-to-integer conversion can still produce boundary overflow. For example, bounding boxes at the rightmost or bottommost edge of an image may yield `1001` or `-1` after rounding. Without clamping, training scripts are likely to throw errors directly or fail silently during parsing.
+For positive image dimensions, scaling and truncating coordinates of an in-bounds box keeps them within the specified range. A source box extending beyond the image can produce values below 0 or above 1000.
 
-Therefore, building safe truncation into the alignment function essentially completes the mathematical logic into proper engineering logic.
+Clamping bounds the coordinates but cannot correct swapped axes. Verify that the resulting box still has positive width and height.
 
 ### 11.3 Why Grounding Samples Should Not Be Generated Indefinitely
 

@@ -22,7 +22,9 @@ The point is not to make the paper longer. The point is to turn abstract conclus
 
 ## D.3 Paper-to-Engineering Mapping Table
 
-Table D-1 gives a general translation framework.
+Table D-1 summarizes research terms and implementation requirements.
+
+*Table D-1. Research terms and implementation requirements*
 
 | Paper expression | Engineering expression | What must be added |
 | :-- | :-- | :-- |
@@ -87,7 +89,9 @@ State clearly:
 
 ## D.5 Mapping Chapters to Projects
 
-Different parts of this book convert into different engineering artifacts:
+Table D-2 summarizes engineering artifacts derived from each part of the book.
+
+*Table D-2. Engineering artifacts derived from each part of the book*
 
 | Source content | Suitable engineering artifact |
 | :-- | :-- |
@@ -115,7 +119,9 @@ If the task is a course or bootcamp, start with D.4 and D.6.
 
 ## D.8 What a Complete Conversion Package Looks Like
 
-If a team truly wants to turn a paper into deliverable material, it usually should not produce only a README. A more reliable package separates research explanation, engineering implementation, reproduction instructions, risk boundaries, and maintenance responsibility into different layers.
+Table D-3 summarizes purpose and minimum requirements of each deliverable.
+
+*Table D-3. Purpose and minimum requirements of each deliverable*
 
 | Deliverable | Role | Minimum requirement |
 | :-- | :-- | :-- |
@@ -170,7 +176,9 @@ If these requirements are not met, the project may look normal on the author's m
 
 ## D.12 Minimal Directory Structure for Chapter-Level Reproduction
 
-For a chapter-level reproduction repository, consider this structure:
+Table D-4 summarizes files and directories for a chapter reproduction repository.
+
+*Table D-4. Files and directories for a chapter reproduction repository*
 
 | Directory / file | Purpose |
 | :-- | :-- |
@@ -232,7 +240,9 @@ If a paper method is to reach this level, it must answer one question: when the 
 
 ## D.15 A Truly Handoff-Ready Conversion Package
 
-Many conversion packages contain only code and results. A project that can really be handed off should also contain:
+Table D-5 summarizes project handoff materials and their uses.
+
+*Table D-5. Project handoff materials and their uses*
 
 | Component | Role |
 | :-- | :-- |
@@ -248,7 +258,9 @@ Without these materials, a project can easily become unusable after the next env
 
 ## D.16 Paper Types and Engineering Strategies
 
-Different papers fit different engineering rewrites.
+Table D-6 summarizes implementation strategies and risks by paper type.
+
+*Table D-6. Implementation strategies and risks by paper type*
 
 | Paper type | Suitable engineering strategy | Common risk |
 | :-- | :-- | :-- |
@@ -301,7 +313,9 @@ After this rewrite, readers can judge faster whether the method fits the current
 
 ## D.20 Pairing Figures and Appendix Material
 
-Many conversion packages lack supporting materials rather than prose. Add at least three types of figures or tables:
+Table D-7 summarizes uses of architecture diagrams, flowcharts and comparison tables.
+
+*Table D-7. Uses of architecture diagrams, flowcharts and comparison tables*
 
 | Material | Purpose |
 | :-- | :-- |
@@ -329,7 +343,9 @@ This is not formatting preference. It lowers handoff cost. Whether another perso
 
 ## D.22 Translating "Paper Tasks" into "Project Tasks"
 
-The most common mistake is treating an experiment task in a paper as an engineering task. They are usually not equivalent.
+Table D-8 summarizes mapping research tasks to project tasks.
+
+*Table D-8. Mapping research tasks to project tasks*
 
 | Paper task | Project task |
 | :-- | :-- |
@@ -353,7 +369,9 @@ These materials may not look like part of the method, but they determine whether
 
 ## D.24 Four-Layer Cards for Paper Decomposition
 
-To decompose a paper into an engineering project, make four cards before writing code.
+Table D-9 summarizes four planning cards for implementing a paper.
+
+*Table D-9. Four planning cards for implementing a paper*
 
 | Card | Question to answer |
 | :-- | :-- |
@@ -366,7 +384,9 @@ These cards turn "I understand the paper" into "I know how to split it into a sy
 
 ## D.25 ROI Evaluation for Paper-to-Engineering Work
 
-Engineering conversion is not always worth doing. Before starting, evaluate ROI. Here ROI is not only financial return; it includes human effort, compute, data governance, and long-term maintenance cost.
+Table D-10 summarizes benefits and costs to assess before implementation.
+
+*Table D-10. Benefits and costs to assess before implementation*
 
 | Evaluation item | Focus |
 | :-- | :-- |

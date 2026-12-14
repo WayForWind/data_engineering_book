@@ -30,9 +30,9 @@ Architects new to multimodal projects often assume that the web's daily supply o
 
 The gap comes mainly from three sources.
 
-### 10.1.1 The Dimensionality Problem: From 2D Space to 4D Spacetime
+### 10.1.1 Adding a Time Axis to Image Data
 
-For a pure image, even a high-resolution 4K AnyRes input is mainly a two-dimensional tensor: $(W \times H \times C)$. Video adds a time dimension: $(T \times W \times H \times C)$, where $T$ is the number of timesteps. A one-minute short video at 30 FPS produces 1,800 consecutive images. If CLIP Score or visual-token compression is computed on every frame, GPU memory and compute quickly exceed budget. Video data engineering must therefore design a strict **key-frame sampling** system that keeps only a small number of key frames and discards a large amount of redundant frames. Systematic experiments (Zohar et al. 2025, CVPR) show that FPS-style rate sampling significantly outperforms fixed-frame-count sampling on long-video understanding tasks, and that this conclusion is consistent across model scales.
+An image with width, height and channels is a three-dimensional tensor $(W \times H \times C)$. Video adds a time axis, giving a four-dimensional tensor $(T \times W \times H \times C)$, where $T$ is the number of frames. At 30 frames per second, one minute of video contains 1,800 frames. Sampling reduces processing costs, but the interval must preserve events relevant to the task. In the long-video experiments reported by Zohar et al. (2025, CVPR), fixed-rate sampling outperformed fixed-count sampling across the model sizes tested.
 
 ### 10.1.2 Surface Richness: Useless Oversampling and High Modal Noise
 

@@ -45,15 +45,15 @@ If this commercially motivated inducement text is fed into a model without causa
 
 ### 8.1.3 The Cost Tradeoff Between Image Resolution and GPU Memory
 
-In pure language modeling, the cost of processing either a report or a short poem mainly scales linearly with token length. In multimodal modeling, **image resolution significantly amplifies compute cost**.
+For full self-attention, the number of token pairs grows quadratically with sequence length. In a vision encoder, increasing image resolution also increases the number of patches.
 
 Consider a mainstream visual encoder based on ViT (Vision Transformer) (Dosovitskiy et al. 2020). Suppose the patch size is fixed at $14 \times 14$ pixels:
 
-- A $224 \times 224$ image is cut into $(224/14) \times (224/14) = 256$ patch tokens. The self-attention cost is roughly $256^2 = 65,536$ operations.
+- A $224 \times 224$ image yields $16 \times 16 = 256$ patch tokens. With no additional tokens, the attention score matrix has $256^2 = 65,536$ entries per head.
 - If we raise the input resolution to $1008 \times 1008$ so that the model can read small digits on a scanned invoice, the visual-token length becomes $(1008/14) \times (1008/14) = 5184$.
-- Since standard Transformer attention has quadratic complexity with sequence length, the attention cost in a single layer rises to $5184^2 \approx 26,873,856$ operations.
+- At this resolution the score matrix has $5184^2 = 26,873,856$ entries per head.
 
-Increasing the image side length by only 4.5x can therefore increase **attention-layer compute** by nearly **410x**. This refers to the quadratic self-attention portion, not the full model FLOPs; FFN layers scale linearly with sequence length, so the actual total training-compute increase is still substantial but somewhat lower than 410x. One core task in image-text data engineering is therefore to balance local-detail preservation against training cost through dynamic cropping, dimensionality reduction, and multi-scale patching.
+Increasing both image dimensions by a factor of 4.5 increases the number of score entries per head by about 410 times. This ratio describes the size of the full attention matrix. Total model computation also depends on the projections, feed-forward layers and other operations.
 
 Figure 8-1 illustrates the corresponding workflow or structure.
 
